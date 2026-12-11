@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10 — 2026-12-11
+
 - **Steady width past 100°:** the menu bar item keeps its width when the temperature reaches three digits (an M5 Max compiling shaders gets there), and when the attention dot appears, so the icons to its left no longer slide over.
 - **Chart behind the marquee:** during a spike the load graph stays in place and the name scrolls over it, outlined so it stays readable.
 
