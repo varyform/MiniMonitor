@@ -11,7 +11,9 @@ cd "$(dirname "$0")/.."
 
 name=${1:?usage: bin/rex-task <tab-name> <command...>}
 shift
-session=${REX_SESSION:?not running inside Rex}
+# Newer Rex sets only REX_BLOCK; ask it which session this pane is in.
+session=${REX_SESSION:-$(rex whoami --json 2>/dev/null | jq -r '.session_id // empty')}
+[ -n "$session" ] || { echo "not running inside Rex" >&2; exit 1; }
 
 existing=$(rex window ls -s "$session" --json | jq -r --arg name "$name" '.windows[] | select(.label == $name) | .window_id')
 for window in $existing; do
