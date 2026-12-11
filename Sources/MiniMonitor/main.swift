@@ -241,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func redraw() {
         guard let button = statusItem.button else { return }
         let text = temperature.read().map { "\(Int($0.rounded()))°" } ?? "--°"
-        let (image, chartX) = statusImage(text: text, mark: needsAttention, chart: spikeTop == nil)
+        let (image, chartX) = statusImage(text: text, mark: needsAttention)
         button.image = image
         var label = needsAttention ? "\(text), needs attention" : text
         if spikeTop != nil { label += ", CPU spike: \(spikeName)" }
@@ -303,15 +303,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Temperature and chart drawn into one image, so the digits can be centred on
     /// the chart exactly instead of wherever NSButton puts its title.
     /// - Returns: the image, and where its chart frame starts.
-    private func statusImage(text: String, mark: Bool, chart: Bool) -> (NSImage, CGFloat) {
+    /// Room for three digits, so the item keeps its width when the temperature passes
+    /// 100° (an M5 Max compiling shaders does): a width change shifts every menu bar
+    /// item to its left, with an animation.
+    private lazy var temperatureWidth: CGFloat = {
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(string: "100°", attributes: [.font: font]))
+        return ceil(CTLineGetTypographicBounds(line, nil, nil, nil))
+    }()
+
+    private func statusImage(text: String, mark: Bool) -> (NSImage, CGFloat) {
         let samples = history
         let slots = historyCount
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: text, attributes: [.font: font]))
-        let textX = mark ? markSize + markGap : 0
         let textWidth = ceil(CTLineGetTypographicBounds(line, nil, nil, nil))
+        // The dot sits in the room a missing hundreds digit leaves, so it doesn't
+        // change the width either, below 100°.
+        let markWidth = mark ? markSize + markGap : 0
+        let slotWidth = max(markWidth + textWidth, temperatureWidth)
+        let textX = slotWidth - textWidth  // right-aligned, next to the chart
         let capHeight = font.capHeight
-        let chartX = textX + textWidth + graphGap
+        let chartX = slotWidth + graphGap
         let size = NSSize(width: chartX + graphSize.width, height: graphSize.height)
         let image = NSImage(size: size, flipped: false) { bounds in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
@@ -325,7 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSColor.black.setFill()
                 NSBezierPath(
                     ovalIn: NSRect(
-                        x: 0, y: bounds.midY - self.markSize / 2, width: self.markSize,
+                        x: textX - self.markGap - self.markSize,
+                        y: bounds.midY - self.markSize / 2, width: self.markSize,
                         height: self.markSize)
                 ).fill()
             }
@@ -342,7 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 roundedRect: rect.insetBy(dx: half, dy: half), xRadius: 2, yRadius: 2)
             frame.lineWidth = pixel
 
-            if chart, samples.count > 1 {
+            if samples.count > 1 {
                 let plot = NSRect(
                     x: frame.bounds.minX + half + pixel, y: half,
                     width: frame.bounds.width - 2 * half - pixel,
